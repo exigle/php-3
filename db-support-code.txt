@@ -1,0 +1,108 @@
+
+CREATE TABLE users (
+    id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(50) NOT NULL,
+    email VARCHAR(100) NOT NULL UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    gender VARCHAR(10) NOT NULL,
+    interests VARCHAR(255) NOT NULL DEFAULT '',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+<?php
+// ============================================================
+// فایل: includes/config.php
+// ============================================================
+define('DB_HOST', 'localhost');
+define('DB_NAME', 'news_site');
+define('DB_USER', 'root');
+define('DB_PASS', '');
+
+
+<?php
+// ============================================================
+// فایل: classes/Database.php
+// ============================================================
+class Database
+{
+    private static ?PDO $pdo = null;
+
+    public static function connect(): PDO
+    {
+        if (self::$pdo === null) {
+            $dsn = 'mysql:host=' . DB_HOST . ';dbname=' . DB_NAME
+                . ';charset=utf8mb4';
+            try {
+                self::$pdo = new PDO($dsn, DB_USER, DB_PASS, [
+                    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                ]);
+            } catch (PDOException $ex) {
+                // فقط برای کلاس: در سایت واقعی پیام فنی را نشان ندهید
+                die('اتصال به بانک اطلاعاتی ممکن نشد. آیا MySQL روشن است؟ '
+                    . htmlspecialchars($ex->getMessage()));
+            }
+        }
+        return self::$pdo;
+    }
+}
+
+
+<?php
+// ============================================================
+// فایل: classes/UserStorage.php
+// ============================================================
+class UserStorage
+{
+    private PDO $pdo;
+
+    public function __construct(PDO $pdo)
+    {
+        $this->pdo = $pdo;
+    }
+
+    // آیا کاربری با این ایمیل وجود دارد؟
+    public function emailExists(string $email): bool
+    {
+        $sql = 'SELECT COUNT(*) FROM users WHERE email = :email';
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute(['email' => $email]);
+        return (int) $stmt->fetchColumn() > 0;
+    }
+
+    // ساخت کاربر جدید؛ رمز عبور به‌صورت هش ذخیره می‌شود
+    public function create(
+        string $name,
+        string $email,
+        string $password,
+        string $gender,
+        array $interests
+    ): int {
+        $sql = 'INSERT INTO users '
+            . '(name, email, password_hash, gender, interests) '
+            . 'VALUES (:name, :email, :hash, :gender, :interests)';
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([
+            'name'      => $name,
+            'email'     => $email,
+            'hash'      => password_hash($password, PASSWORD_DEFAULT),
+            'gender'    => $gender,
+            'interests' => implode(',', $interests),
+        ]);
+        return (int) $this->pdo->lastInsertId();
+    }
+}
+
+
+<?php
+// ============================================================
+// فایل: includes/init.php  (نسخه به‌روز؛ اخبار هنوز در فایل JSON هستند)
+// ============================================================
+require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/functions.php';
+require_once __DIR__ . '/../classes/Database.php';
+require_once __DIR__ . '/../classes/Article.php';
+require_once __DIR__ . '/../classes/Validator.php';
+require_once __DIR__ . '/../classes/NewsStorage.php';
+require_once __DIR__ . '/../classes/UserStorage.php';
